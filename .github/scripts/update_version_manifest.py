@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 
 
-DOWNLOAD_BASE = "https://downloads.crossdesk.cn/"
+DOWNLOAD_BASE = "https://CrossDesk.muyu.love/downloads/"
 ARTIFACTS = {
     "windows-x64": ("win-x64", "exe"),
     "windows-x64-portable": ("win-x64-portable", "zip"),
