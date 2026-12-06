@@ -161,9 +161,9 @@ struct UserSettingsState {
   int language_button_value_last_ = 0;
   int video_encode_format_button_value_last_ = 0;
   bool enable_self_hosted_last_ = false;
-  bool enable_autostart_ = false;
+  bool enable_autostart_ = true;
   bool enable_autostart_last_ = false;
-  bool enable_daemon_ = false;
+  bool enable_daemon_ = true;
   bool enable_daemon_last_ = false;
   char file_transfer_save_path_buf_[512] = "";
   std::string file_transfer_save_path_last_;

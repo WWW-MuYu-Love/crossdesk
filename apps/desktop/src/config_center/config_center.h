@@ -183,8 +183,8 @@ class ConfigCenter {
   int signal_server_port_ = 0;
   int server_port_default_ = 443;
   bool enable_self_hosted_ = false;
-  bool enable_autostart_ = false;
-  bool enable_daemon_ = false;
+  bool enable_autostart_ = true;
+  bool enable_daemon_ = true;
   std::atomic<bool> enable_privacy_screen_{false};
   std::atomic<bool> privacy_local_unlock_allowed_{true};
   std::atomic<PrivacyScreenMode> privacy_screen_mode_{kPrivacyScreenModes[0]};
