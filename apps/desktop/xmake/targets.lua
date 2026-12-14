@@ -88,6 +88,7 @@ function setup_targets()
         add_rules("crossdesk.build_identity")
         add_packages("spdlog", {public = true})
         add_files("apps/desktop/src/log/rd_log.cpp")
+        add_includedirs("apps/desktop/src/common")
         add_includedirs("apps/desktop/src/log", {public = true})
 
     -- MiniRTC owns a target named "common". Reusing it merges the two targets
@@ -151,24 +152,6 @@ function setup_targets()
             end)
         end
         add_includedirs("apps/desktop/src/common", {public = true})
-
-    target("path_manager")
-        set_kind("object")
-        if is_config("CROSSDESK_PORTABLE", true) then
-            add_defines("CROSSDESK_PORTABLE=1")
-        end
-        add_deps("rd_log")
-        add_files("apps/desktop/src/path_manager/*.cpp")
-        if is_os("windows") then
-            add_files("apps/desktop/src/platform/windows/path_backend.cpp")
-            add_syslinks("Shell32", "Ole32", {public = true})
-        elseif is_os("macosx") then
-            add_files("apps/desktop/src/platform/macos/path_backend.cpp")
-        elseif is_os("linux") then
-            add_files("apps/desktop/src/platform/linux/path_backend.cpp")
-        end
-        add_includedirs("apps/desktop/src", {public = true})
-        add_includedirs("apps/desktop/src/path_manager", {public = true})
 
     target("path_manager_portable_test")
         set_kind("binary")
@@ -321,6 +304,13 @@ function setup_targets()
         add_rules("crossdesk.slint_runtime")
 
     if is_os("linux") then
+        target("linux_unicode_hex_input_test")
+            set_kind("binary")
+            set_languages("c++17")
+            set_default(false)
+            add_includedirs("apps/desktop/src/platform/linux/input", "libs/wire/include")
+            add_files("apps/desktop/tests/linux_unicode_hex_input_test.cpp")
+
         target("linux_x11_capture_recovery_test")
             set_kind("binary")
             set_default(false)
@@ -510,6 +500,7 @@ function setup_targets()
         add_includedirs("apps/desktop/src/device_controller", {public = true})
         add_includedirs("apps/desktop/src/platform/common/input")
         if is_os("windows") then
+            add_deps("windows_unattended_config")
             add_files("apps/desktop/src/platform/windows/input/mouse/*.cpp",
                 "apps/desktop/src/platform/windows/input/keyboard/*.cpp",
                 "apps/desktop/src/platform/windows/input/windows_input_injector.cpp",
@@ -519,7 +510,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/input/mouse",
                 "apps/desktop/src/platform/windows/input/keyboard",
                 "apps/desktop/src/platform/windows/input")
-            add_syslinks("Wtsapi32", {public = true})
+            add_syslinks("Wtsapi32", "oleacc", "oleaut32", "ole32", {public = true})
         elseif is_os("macosx") then
             add_frameworks("Carbon", {public = true})
             add_files("apps/desktop/src/platform/macos/input/mouse/*.cpp",
@@ -568,10 +559,11 @@ function setup_targets()
     if is_os("windows") then
         target("windows_unattended_config")
             set_kind("object")
-            add_deps("private_file")
+            add_deps("private_file", "rd_log")
             add_packages("nlohmann_json")
             add_files("apps/desktop/src/platform/windows/service/unattended_security.cpp")
-            add_files("apps/desktop/src/platform/windows/service/unattended_config.cpp")
+            add_files("apps/desktop/src/platform/windows/service/unattended_config.cpp",
+                {defines = version_define})
             add_files("apps/desktop/src/platform/windows/service/shared_identity.cpp")
             add_includedirs("apps/desktop/src")
             add_includedirs("apps/desktop/src/platform/windows/service")
@@ -627,7 +619,7 @@ function setup_targets()
         end
         add_files("apps/desktop/src/config_center/*.cpp")
         add_includedirs("apps/desktop/src", "apps/desktop/src/config_center",
-            "deps/submodules/minirtc/src/api",
+            "libs/controller/include", "deps/submodules/minirtc/src/api",
             {public = true})
 
     if is_os("linux") then
@@ -665,7 +657,7 @@ function setup_targets()
     target("updater_core")
         add_deps("https_proxy")
         set_kind("static")
-        add_packages("cpp-httplib", "openssl3", "nlohmann_json")
+        add_packages("openssl3", "nlohmann_json")
         add_deps("crossdesk_wire")
         add_includedirs("apps/desktop/src", {public = true})
         local update_key = get_config("CROSSDESK_UPDATE_PUBLIC_KEY") or
@@ -674,6 +666,7 @@ function setup_targets()
             assert(update_key == "" or (#update_key == 64 and update_key:match("^[0-9a-f]+$")),
                 "CROSSDESK_UPDATE_PUBLIC_KEY must be a 32-byte lowercase hex Ed25519 public key")
         end)
+        add_files("apps/desktop/src/updater/package_download.cpp")
         add_files("apps/desktop/src/updater/update_core.cpp",
             {defines = {version_define, "CROSSDESK_UPDATE_PUBLIC_KEY=\"" .. update_key .. "\""}})
         if is_os("windows") then
@@ -724,12 +717,13 @@ function setup_targets()
         add_files("apps/desktop/src/tools/*.cpp")
         if is_os("windows") then
             add_files("apps/desktop/src/platform/windows/clipboard.cpp",
-                "apps/desktop/src/platform/windows/clipboard_file_offer.cpp")
-            add_syslinks("ole32", "shlwapi", "uuid", {public = true})
+                "apps/desktop/src/platform/windows/clipboard_file_offer.cpp",
+                "apps/desktop/src/platform/windows/clipboard_image.cpp")
+            add_syslinks("ole32", "shlwapi", "uuid", "windowscodecs", "gdi32", {public = true})
         elseif is_os("macosx") then
             add_files("apps/desktop/src/platform/macos/clipboard.mm",
                 "apps/desktop/src/platform/macos/clipboard_file_offer.mm")
-            add_frameworks("CoreServices", {public = true})
+            add_frameworks("CoreServices", "ImageIO", {public = true})
         elseif is_os("linux") then
             add_files("apps/desktop/src/platform/linux/clipboard.cpp",
                 "apps/desktop/src/platform/linux/clipboard_file_offer.cpp",
@@ -790,7 +784,10 @@ function setup_targets()
             add_cxxflags("/bigobj")
             add_deps("windows_unattended_config")
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
-            add_files("apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
+            add_files("apps/desktop/src/platform/windows/gui/application/host_endpoint.cpp",
+                "apps/desktop/src/platform/windows/gui/application/id_session_router.cpp",
+                "apps/desktop/src/platform/windows/gui/application/device_registration.cpp",
+                "apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
                 "apps/desktop/src/platform/windows/service/local_host_channel.cpp")
             add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp")
             add_syslinks("Credui", "Crypt32", "Cfgmgr32", {public = true})
@@ -805,6 +802,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/window_fullscreen_shortcut.cpp",
                 "apps/desktop/src/platform/windows/gui/window_taskbar.cpp",
                 "apps/desktop/src/platform/windows/gui/stream_fullscreen.cpp",
+                "apps/desktop/src/platform/windows/gui/stream_file_drop.cpp",
                 "apps/desktop/src/platform/windows/gui/stream_titlebar.cpp",
                 "apps/desktop/src/platform/windows/gui/native_cursor_win.cpp",
                 "apps/desktop/src/platform/windows/gui/session_end_observer.cpp",
@@ -819,7 +817,8 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/application/portable_service_integration.cpp")
             add_includedirs("apps/desktop/src/platform/common/gui",
                 "apps/desktop/src/platform/windows/gui/tray")
-            add_includedirs("apps/desktop/src/platform/windows/service")
+            add_includedirs("apps/desktop/src/platform/windows/service",
+                "apps/desktop/src/platform/windows/screen_capturer")
         elseif is_os("macosx") then
             add_files("apps/desktop/resources/macos/crossdesk.icns",
                 "apps/desktop/resources/macos/status_item.svg",
@@ -860,7 +859,7 @@ function setup_targets()
         target("windows_hdr_capture")
             set_kind("static")
             add_files("apps/desktop/src/platform/windows/screen_capturer/hdr_capture.cpp")
-            add_includedirs("apps/desktop/src/platform/windows/screen_capturer", {public = true})
+            add_includedirs("apps/desktop/src/platform/windows/screen_capturer")
             add_syslinks("d3dcompiler", "d3d11", "dxgi", "user32", {public = true})
 
         target("wgc_plugin")
@@ -891,7 +890,7 @@ function setup_targets()
             set_kind("binary")
             add_packages("nlohmann_json")
             add_includedirs("libs/wire/include")
-            add_deps("rd_log", "path_manager", "windows_unattended_config")
+            add_deps("rd_log", "path_manager", "windows_unattended_config", "single_instance")
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_files("apps/desktop/src/platform/windows/service/main.cpp",
                 "apps/desktop/src/platform/windows/service/service_host.cpp",
