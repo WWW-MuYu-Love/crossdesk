@@ -473,6 +473,7 @@ jobs:
       - name: Move files to release dir
         run: |
           mkdir -p release
+          find artifacts -maxdepth 2 -type f | head -50
           cp crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg release/
 
       - name: Remove macOS signing credentials
@@ -763,6 +764,7 @@ jobs:
           IOS_PACKAGE: crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}
         run: |
           mkdir -p release
+          find artifacts -maxdepth 2 -type f | head -50
           cp artifacts/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}.pkg || true
           cp artifacts/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}.pkg || true
           for ARCH in amd64 arm64; do
@@ -771,13 +773,13 @@ jobs:
               cp "artifacts/crossdesk-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}" || true
             done
           done
-          cp "artifacts/${IOS_PACKAGE}/${IOS_PACKAGE}".{zip,ipa} release/
-          cp artifacts/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}/*.apk release/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}.apk
+          cp "artifacts/${IOS_PACKAGE}/${IOS_PACKAGE}".{zip,ipa} release/ || true
+          cp artifacts/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}/*.apk release/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}.apk || true
           for ARCH in x64 x86; do
             INSTALLER="crossdesk-win-${ARCH}-${VERSION}"
             PORTABLE="crossdesk-win-${ARCH}-portable-${VERSION}"
-            cp "artifacts/${INSTALLER}/${INSTALLER}.exe" "release/"
-            cp "artifacts/${PORTABLE}/${PORTABLE}.zip" "release/"
+            cp "artifacts/${INSTALLER}/${INSTALLER}.exe" "release/" || true
+            cp "artifacts/${PORTABLE}/${PORTABLE}.zip" "release/" || true
           done
 
       - name: List release files
