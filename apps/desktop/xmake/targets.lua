@@ -111,6 +111,7 @@ function setup_targets()
             add_files("apps/desktop/src/platform/macos/credential_store.mm", {mxxflags = "-fobjc-arc"})
             add_frameworks("Foundation", "Security", {public = true})
         elseif is_os("windows") then
+            add_deps("rd_log")
             add_syslinks("Advapi32", {public = true})
         elseif is_os("linux") then
             add_syslinks("dl", {public = true})
@@ -130,7 +131,8 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_lock.cpp",
                 "apps/desktop/src/platform/windows/desktop_automation.cpp",
                 "apps/desktop/src/platform/windows/drop_directory.cpp")
-            add_syslinks("Advapi32", "Wtsapi32", "Ole32", "OleAut32", "Uiautomationcore", "Shell32", "Uuid", {public = true})
+            add_syslinks("Advapi32", "Wtsapi32", "Ole32", "OleAut32", "Uiautomationcore", "Shell32", "Uuid",
+                "PowrProf", {public = true})
         elseif is_os("macosx") then
             add_files("apps/desktop/src/platform/macos/system_info.cpp",
                 "apps/desktop/src/platform/macos/screen_lock.cpp",
@@ -184,8 +186,9 @@ function setup_targets()
                 "apps/desktop/src/platform/common/input",
                 "apps/desktop/src/device_controller", "apps/desktop/src/common",
                 "apps/desktop/src/log", "libs/wire/include")
-            add_files("apps/desktop/tests/macos_keyboard_capturer_test.cpp")
-            add_frameworks("ApplicationServices", "Carbon", "IOKit")
+            add_files("apps/desktop/tests/macos_keyboard_capturer_test.cpp",
+                "apps/desktop/src/platform/macos/input/keyboard/extended_keys.mm")
+            add_frameworks("AppKit", "ApplicationServices", "Carbon", "IOKit")
     end
 
     target("cursor_position_test")
@@ -217,6 +220,13 @@ function setup_targets()
         set_kind("binary")
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
+
+    target("disconnect_lock_policy_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_includedirs("apps/desktop/src/gui")
+        add_files("apps/desktop/tests/disconnect_lock_policy_test.cpp")
 
     target("video_callback_lifetime_test")
         set_kind("binary")
@@ -264,8 +274,9 @@ function setup_targets()
                 "apps/desktop/src/platform/common/input",
                 "apps/desktop/src/device_controller", "apps/desktop/src/common",
                 "apps/desktop/src/log", "libs/wire/include")
-            add_files("apps/desktop/tests/macos_keyboard_tap_state_test.cpp")
-            add_frameworks("ApplicationServices", "Carbon", "IOKit")
+            add_files("apps/desktop/tests/macos_keyboard_tap_state_test.cpp",
+                "apps/desktop/src/platform/macos/input/keyboard/extended_keys.mm")
+            add_frameworks("AppKit", "ApplicationServices", "Carbon", "IOKit")
     end
 
     target("windows_sas_guard_test")
@@ -363,16 +374,8 @@ function setup_targets()
     target("version_checker_test")
         set_kind("binary")
         set_default(false)
-        add_packages("cpp-httplib", "nlohmann_json")
-        add_deps("rd_log", "crossdesk_wire", "updater_core")
-        add_includedirs("apps/desktop/src/version_checker")
-        add_files("apps/desktop/tests/version_checker_test.cpp",
-            "apps/desktop/src/version_checker/version_checker.cpp",
-            "apps/desktop/src/version_checker/linux_update_download.cpp")
-        if is_os("macosx") then
-            add_defines("CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN")
-            add_frameworks("Security", "CoreFoundation")
-        end
+        add_deps("version_checker")
+        add_files("apps/desktop/tests/version_checker_test.cpp")
 
     target("update_checker_test")
         set_kind("binary")
@@ -480,7 +483,7 @@ function setup_targets()
         add_files("apps/desktop/src/speaker_capturer/speaker_capture_controller.cpp")
         if is_os("windows") then
             add_packages("miniaudio")
-            add_syslinks("Mmdevapi", {public = true})
+            add_syslinks("Mmdevapi", "user32", {public = true})
             add_files("apps/desktop/src/platform/windows/speaker_capturer/*.cpp")
             add_includedirs("apps/desktop/src/platform/windows/speaker_capturer")
         elseif is_os("macosx") then
@@ -512,9 +515,10 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/input")
             add_syslinks("Wtsapi32", "oleacc", "oleaut32", "ole32", {public = true})
         elseif is_os("macosx") then
-            add_frameworks("Carbon", {public = true})
+            add_frameworks("AppKit", "Carbon", {public = true})
             add_files("apps/desktop/src/platform/macos/input/mouse/*.cpp",
                 "apps/desktop/src/platform/macos/input/keyboard/*.cpp",
+                "apps/desktop/src/platform/macos/input/keyboard/extended_keys.mm",
                 "apps/desktop/src/platform/macos/input/device_controller_factory.cpp")
             add_includedirs("apps/desktop/src/platform/macos/input/mouse",
                 "apps/desktop/src/platform/macos/input/keyboard",
@@ -677,7 +681,6 @@ function setup_targets()
             if is_os("macosx") then
                 add_files("apps/desktop/src/platform/macos/updater/*.cpp")
                 add_syslinks("proc", {public = true})
-                add_defines("CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN")
                 add_frameworks("Security", "CoreFoundation", {public = true})
             else
                 add_files("apps/desktop/src/platform/linux/updater/*.cpp")
@@ -685,6 +688,17 @@ function setup_targets()
         end
 
     if not is_config("CROSSDESK_PORTABLE", true) then
+        if is_os("windows") then
+            -- Embedded in NSIS only. It must run while all installed binaries
+            -- (including the installed updater) are being replaced.
+            target("crossdesk_install_files")
+                set_kind("binary")
+                add_files("apps/desktop/src/platform/windows/installer/install_files.cpp")
+                add_files("apps/desktop/resources/windows/crossdesk_install_files.rc",
+                    {defines = windows_resource_defines})
+                add_syslinks("Ole32")
+        end
+
         target("crossdesk_updater")
             set_kind("binary")
             add_deps("updater_core", "single_instance")
@@ -698,7 +712,6 @@ function setup_targets()
 
     target("version_checker")
         set_kind("object")
-        add_packages("cpp-httplib")
         add_packages("nlohmann_json", {public = true})
         add_deps("rd_log", "crossdesk_wire", "updater_core")
         if is_config("CROSSDESK_PORTABLE", true) then
@@ -706,10 +719,6 @@ function setup_targets()
         end
         add_files("apps/desktop/src/version_checker/*.cpp")
         add_includedirs("apps/desktop/src/version_checker", {public = true})
-        if is_os("macosx") then
-            add_defines("CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN")
-            add_frameworks("Security", "CoreFoundation")
-        end
 
     target("tools")
         set_kind("object")
@@ -780,11 +789,17 @@ function setup_targets()
             {defines = version_define})
         add_includedirs("apps/desktop/src", "apps/desktop/src/gui", {public = true})
         add_includedirs("apps/desktop/src/platform/common/input")
+        if is_os("windows") or is_os("linux") then
+            add_defines("CROSSDESK_HAS_DEVICE_CLI=1", {public = true})
+            add_files("apps/desktop/src/gui/cli/device_cli.cpp",
+                "apps/desktop/src/gui/cli/device_commands.cpp")
+        end
         if is_os("windows") then
             add_cxxflags("/bigobj")
             add_deps("windows_unattended_config")
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
             add_files("apps/desktop/src/platform/windows/gui/application/host_endpoint.cpp",
+                "apps/desktop/src/platform/windows/gui/application/device_cli.cpp",
                 "apps/desktop/src/platform/windows/gui/application/id_session_router.cpp",
                 "apps/desktop/src/platform/windows/gui/application/device_registration.cpp",
                 "apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
@@ -838,7 +853,8 @@ function setup_targets()
             add_links("GL")
             add_syslinks("fribidi", {public = true})
             add_deps("headless_console")
-            add_files("apps/desktop/src/platform/linux/linux_unlock.cpp")
+            add_files("apps/desktop/src/platform/linux/linux_unlock.cpp",
+                "apps/desktop/src/platform/linux/device_cli.cpp")
             add_syslinks("systemd", {public = true})
             remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")
             add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",
@@ -890,7 +906,11 @@ function setup_targets()
             set_kind("binary")
             add_packages("nlohmann_json")
             add_includedirs("libs/wire/include")
-            add_deps("rd_log", "path_manager", "windows_unattended_config", "single_instance")
+            add_deps("rd_log", "path_manager", "windows_unattended_config",
+                "single_instance", "autostart")
+            if is_config("CROSSDESK_PORTABLE", true) then
+                add_defines("CROSSDESK_PORTABLE=1")
+            end
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_files("apps/desktop/src/platform/windows/service/main.cpp",
                 "apps/desktop/src/platform/windows/service/service_host.cpp",
@@ -939,7 +959,7 @@ function setup_targets()
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
             if not is_config("CROSSDESK_PORTABLE", true) then
-                add_deps("crossdesk_unlock", {inherit = false})
+                add_deps("crossdesk_unlock", "crossdesk_install_files", {inherit = false})
             end
             add_files(crossdesk_windows_resource, {defines = windows_resource_defines})
             before_build(function(target)

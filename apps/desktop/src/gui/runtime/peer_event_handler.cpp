@@ -26,6 +26,7 @@
 #include "rd_log.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/privacy_session_policy.h"
 #include "screen_capturer.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/headless/headless_console.h"
@@ -239,8 +240,20 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
       j["status"] == "failed" && j.contains("transmission_id") &&
       j["transmission_id"].is_string()) {
     const auto props = runtime->FindRemoteSession(j["transmission_id"].get<std::string>());
-    if (props && props->peer_events_.get() == handler && !props->closing_)
-      props->connection_auth_.Rejected(j);
+    if (props && props->peer_events_.get() == handler && !props->closing_) {
+      const auto failure = props->connection_auth_.Rejected(j);
+      if (failure == MiniRtcJoinFailureKindAuthenticationFailed &&
+          props->used_saved_password_ && props->history_store_) {
+        // Serialize with peer cleanup so the next Join sees the rejection
+        // without doing filesystem work on the signaling thread.
+        runtime->session_cleanup_queue_.PostTask(
+            [store = props->history_store_, id = props->remote_id_,
+             generation = props->history_generation_,
+             revision = props->history_password_revision_] {
+              store->RejectSavedPassword(id, generation, revision);
+            });
+      }
+    }
   } else if (type == "announcements_changed") {
     runtime->announcements_.Refresh(j.contains("reset_pages") && j["reset_pages"] == true);
   } else if (type == "announcements") {
@@ -565,6 +578,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           props->disconnect_lock_request_ = {};
           props->display_windows_reported_ = false;
           props->display_info_list_.clear();
+          props->display_windows_.SetDisplayCount(0);
           props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->precise_wheel_supported_ = false;
@@ -573,7 +587,8 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           props->keyboard_layout_mode_ = KeyboardLayoutMode::Physical;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
-          props->modifier_swap_ = {};
+          props->key_mapper_ = {};
+          props->key_profile_ = {};
           props->remote_update_dismissed_ = false;
         }
         props->net_traffic_stats_.Reset();
@@ -654,6 +669,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           std::lock_guard<std::mutex> lock(props->video_frame_mutex_);
           LogVideoFrameDiagnostics(props->remote_id_, props->video_latency_->Reset());
           props->video_frame_timing_ = {};
+          props->video_frame_sequence_ = ++props->video_input_sequence_;
           props->front_frame_.reset();
           props->back_frame_.reset();
           if (native_snapshot &&
@@ -697,7 +713,10 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         if (previous == runtime->connection_status_.end() || previous->second != status) {
           runtime->controller_connection_epochs_[remote_id] =
               ++runtime->next_controller_connection_epoch_;
-          runtime->controller_display_windows_.erase(remote_id);
+          // Start on the current capture. Subsequent switches belong only
+          // to this connection, including when another viewer joins later.
+          runtime->controller_displays_[remote_id] = {
+              runtime->selected_display_.load(), !PrivacySessionPolicy::IsWebController(remote_id)};
           runtime->preview_subscriptions_.Remove(remote_id);
           handler->RecordIncomingConnection(remote_id, connected_at);
         }
@@ -711,7 +730,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
       if (status != MiniRtcConnectionConnected &&
           runtime->controller_connection_epochs_.erase(remote_id)) {
         runtime->cursor_image_controllers_.erase(remote_id);
-        runtime->controller_display_windows_.erase(remote_id);
+        runtime->controller_displays_.erase(remote_id);
       }
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;
@@ -822,10 +841,11 @@ bool GuiRuntime::SupportsClipboardWriteAck() const {
 }
 
 nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
-    const std::vector<DisplayResolutionPreference>& preferences) {
+    const std::vector<DisplayResolutionPreference>& preferences,
+    const std::vector<DisplayResolutionInfo>* resolutions) {
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, ClientPlatform());
-  action.display_resolutions = QueryHostDisplayResolutions();
+  action.display_resolutions = resolutions ? *resolutions : QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
 #ifndef __OHOS__
@@ -944,19 +964,22 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
 #endif
 #ifdef __APPLE__
   std::optional<bool> key_events;
+  bool legacy_ime_hint = false;
   {
     std::shared_lock lock(connection_status_mutex_);
     const auto peer = controller_hosts_.find(id);
-    if (peer != controller_hosts_.end())
+    if (peer != controller_hosts_.end()) {
       key_events = peer->second.PrefersImeKeys(
           devices_.MacInputMethodActive() || keyboard_.MacRelayActive());
+      legacy_ime_hint = peer->second.NeedsLegacyImeHint();
+    }
   }
-  // Legacy desktop controllers only understand the text capability. Tell
-  // newer controllers that committed text is still accepted during composition.
+  // Legacy desktop controllers only understand the text capability. Mobile
+  // system keyboards still need it for committed text while an IME is active.
   auto& info = information["host_info"];
   if (key_events.has_value() && info["supports_text_input"] == true) {
     info["prefers_ime_keys"] = *key_events;
-    if (*key_events) info["supports_text_input"] = false;
+    if (*key_events && legacy_ime_hint) info["supports_text_input"] = false;
   }
 #endif
   const auto message = information.dump();

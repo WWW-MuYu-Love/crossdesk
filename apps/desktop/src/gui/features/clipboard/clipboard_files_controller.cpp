@@ -37,7 +37,8 @@ bool ClipboardController::FileSessionActive(const std::string& remote,
 
 bool ClipboardController::CanReceiveFileOffer(const gui_detail::RemoteSession& viewer,
                                                [[maybe_unused]] bool image) const {
-  if (!viewer.clipboard_sync_enabled_ || viewer.view_only_ || viewer.closing_ ||
+  if (!viewer.IsFileClipboardTarget() || !viewer.clipboard_sync_enabled_ ||
+      viewer.view_only_ || viewer.closing_ ||
       viewer.connection_status_ != MiniRtcConnectionConnected) return false;
   if (viewer.clipboard_focused_) return true;
 #ifndef _WIN32
@@ -45,8 +46,7 @@ bool ClipboardController::CanReceiveFileOffer(const gui_detail::RemoteSession& v
 #endif
   // Users can switch to a local app while a screenshot is still encoding.
   // An intervening local copy or a different captured session always wins.
-  return viewer.stream_window_open_ && viewer.last_focused_stream_ &&
-         released_file_session_.lock().get() == &viewer &&
+  return released_file_session_.lock().get() == &viewer &&
          std::chrono::steady_clock::now() <= file_release_deadline_ &&
          file_revision_on_release_ == clipboard_revision_.load() && file_sequence_on_release_ &&
          file_sequence_on_release_ == LocalChangeCount();
@@ -207,7 +207,7 @@ void ClipboardController::SendLocalFiles(bool changed, uint64_t copy_sequence) {
     }
     if (!local_files_ || (last_files_.empty() && !last_image_)) continue;
     if (viewer) {
-      if (!viewer->stream_window_open_ || !viewer->last_focused_stream_ || !viewer->control_mouse_) {
+      if (!viewer->IsFileClipboardTarget() || !viewer->control_mouse_ || viewer->view_only_) {
         if (deferred_file_session_.lock() == viewer) deferred_file_session_.reset();
         continue;
       }
@@ -235,6 +235,7 @@ void ClipboardController::SendLocalFiles(bool changed, uint64_t copy_sequence) {
 
 void ClipboardController::ApplyPendingFiles() {
 #ifndef __OHOS__
+  ShowFilePasteFailure();
   std::optional<PendingFiles> pending;
   { std::lock_guard lock(pending_mutex_); pending.swap(pending_files_); }
   if (!pending) {
@@ -256,7 +257,7 @@ void ClipboardController::ApplyPendingFiles() {
   std::lock_guard commit_lock(pending_mutex_);
   if (session->controlling) {
     const auto viewer = session->viewer.lock();
-    if (!viewer || !viewer->stream_window_open_ || !viewer->last_focused_stream_ ||
+    if (!viewer || !viewer->IsFileClipboardTarget() ||
         !viewer->control_mouse_ || !viewer->clipboard_sync_enabled_ || viewer->view_only_) {
       reject(); return;
     }
@@ -305,9 +306,26 @@ void ClipboardController::ApplyPendingFiles() {
 #endif
 }
 
+void ClipboardController::ShowFilePasteFailure() {
+  if (!file_offer_ || !file_offer_->offer->TakePasteFailure()) return;
+  const auto now = std::chrono::steady_clock::now();
+  std::lock_guard lock(file_progress_mutex_);
+  Notification notice;
+  notice.id = ++next_file_progress_id_;
+  notice.started = notice.updated = now;
+  notice.transfer.token = file_offer_->token;
+  notice.transfer.status = file_transfer::ReceiveStatus::Failed;
+  notice.paste_failed = true;
+  const auto& entries = file_offer_->offer->entries();
+  if (entries.size() == 1) notice.transfer.name = entries.front().name;
+  file_progress_ = std::move(notice);
+  file_progress_session_ = file_offer_->session;
+}
+
 void ClipboardController::ClearFileOffer() {
 #ifndef __OHOS__
   if (!file_offer_) return;
+  ShowFilePasteFailure();
   if (!file_offer_->offer->IsImage() && file_offer_->offer->failed()) {
     std::lock_guard lock(file_progress_mutex_);
     if (file_progress_ && file_progress_->transfer.token == file_offer_->token &&

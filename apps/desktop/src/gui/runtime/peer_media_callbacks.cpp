@@ -1,5 +1,4 @@
 #include <libyuv.h>
-#include <display_stream_id.h>
 
 #include <algorithm>
 #include <chrono>
@@ -51,21 +50,21 @@ void PeerEventHandler::OnReceiveVideoBuffer(
   if (!props) return;
 
   if (props->connection_established_) {
-    const int selected = props->selected_display_.load();
     const auto source = src_id ? std::string_view(src_id, src_id_size) : std::string_view{};
-    if (!props->display_windows_.Deliver(source, selected, *video_frame)) return;
+    const auto* received_native = GetNativeVideoFrame(video_frame);
+    const auto width = received_native ? received_native->width : video_frame->width;
+    const auto height = received_native ? received_native->height : video_frame->height;
+    if (!width || !height || width > 16384 || height > 16384 || (width & 1) || (height & 1) ||
+        (!received_native && (!video_frame->data || video_frame->size < size_t(width) * height * 3 / 2)))
+      return;
+    const uint64_t sequence = ++props->video_input_sequence_;
+    const int selected = props->display_windows_.Deliver(source, *video_frame);
+    if (selected < 0) return;
+    props->received_display_ = selected;
     const auto timing_now = VideoLatencyFrame::Clock::now();
     // Pair the clocks before preview conversion so its cost is included.
     const auto local_now_us = MiniRtcGetSystemTimeMicros(
         handler->BoundPeer(props->peer_));
-    const auto* received_native = GetNativeVideoFrame(video_frame);
-    const auto width = received_native ? received_native->width : video_frame->width;
-    const auto height = received_native ? received_native->height : video_frame->height;
-    if (props->received_display_ != selected && width > 0 && height > 0 &&
-        (received_native || (video_frame->data && video_frame->size)) &&
-        (source == MakeDisplayStreamId(selected) ||
-         (!props->display_windows_.RoutesByDisplay() && !source.starts_with("Display"))))
-      props->received_display_ = selected;
     props->received_video_stats_.Record(width, height, timing_now);
     // Convert only visible thumbnails, off the UI thread. A session retains
     // one latest RGBA image, not an unbounded queue of frames.
@@ -169,7 +168,9 @@ void PeerEventHandler::OnReceiveVideoBuffer(
             video_frame->size, video_frame->width, video_frame->height, timing);
       }
       if (submit_result == VideoRenderer::SubmitResult::submitted) {
-        std::lock_guard<std::mutex> lock(props->video_frame_mutex_);
+        std::unique_lock lock(props->video_frame_mutex_);
+        if (sequence <= props->video_frame_sequence_ ||
+            !props->connection_established_) return;
         const bool size_changed = (props->video_width_ != video_frame->width) ||
                                   (props->video_height_ != video_frame->height);
         if (size_changed) {
@@ -186,8 +187,9 @@ void PeerEventHandler::OnReceiveVideoBuffer(
         props->thumbnail_width_ = 0;
         props->thumbnail_height_ = 0;
         props->background_snapshot_time_ = {};
-        ++props->video_frame_sequence_;
+        props->video_frame_sequence_ = sequence;
         props->streaming_ = true;
+        lock.unlock();
         runtime->NotifyVideoFrameReady(*props);
         return;
       }
@@ -205,7 +207,9 @@ void PeerEventHandler::OnReceiveVideoBuffer(
       }
     }
     {
-      std::lock_guard<std::mutex> lock(props->video_frame_mutex_);
+      std::unique_lock lock(props->video_frame_mutex_);
+      if (sequence <= props->video_frame_sequence_ ||
+          !props->connection_established_) return;
       const auto now = std::chrono::steady_clock::now();
       if (background_snapshot_only && props->thumbnail_frame_ &&
           !props->thumbnail_frame_->empty() &&
@@ -217,40 +221,26 @@ void PeerEventHandler::OnReceiveVideoBuffer(
         return;
       }
 
-      size_t frame_size = video_frame->size;
-      const MiniRtcNativeVideoFrame* native_frame =
-          GetNativeVideoFrame(video_frame);
-      if (native_frame) {
-        frame_size = static_cast<size_t>(native_frame->width) *
-                     native_frame->height * 3U / 2U;
+      // The presenter can keep reading the front buffer during GPU readback
+      // or a full desktop copy. Reuse only a buffer with no readers.
+      auto next = std::move(props->back_frame_);
+      lock.unlock();
+      const size_t frame_size = static_cast<size_t>(width) * height * 3U / 2U;
+      if (!next || next.use_count() != 1) {
+        next = std::make_shared<std::vector<unsigned char>>(frame_size);
+      } else {
+        next->resize(frame_size);
       }
-      if (frame_size == 0) {
-        return;
-      }
-
-      // Allocate a third buffer only while the UI still owns the old snapshot.
-      if (!props->back_frame_ || props->back_frame_.use_count() != 1) {
-        props->back_frame_ =
-            std::make_shared<std::vector<unsigned char>>(frame_size);
-      }
-      if (props->back_frame_->size() != frame_size) {
-        props->back_frame_->resize(frame_size);
+      if (received_native) {
+        if (received_native->copy_to_nv12(received_native->owner, next->data(),
+                                          frame_size) != 0) return;
+      } else {
+        std::memcpy(next->data(), video_frame->data, frame_size);
       }
 
-      if (native_frame) {
-        if (native_frame->copy_to_nv12(
-                native_frame->owner, props->back_frame_->data(),
-                props->back_frame_->size()) != 0) {
-          return;
-        }
-      } else
-      {
-        if (!video_frame->data || video_frame->size < frame_size) {
-          return;
-        }
-        std::memcpy(props->back_frame_->data(), video_frame->data, frame_size);
-      }
-
+      lock.lock();
+      if (sequence <= props->video_frame_sequence_ ||
+          !props->connection_established_) return;
       const bool size_changed = (props->video_width_ != video_frame->width) ||
                                 (props->video_height_ != video_frame->height);
       if (size_changed) {
@@ -261,7 +251,8 @@ void PeerEventHandler::OnReceiveVideoBuffer(
       props->video_height_ = video_frame->height;
       props->video_size_ = frame_size;
 
-      props->front_frame_.swap(props->back_frame_);
+      props->back_frame_ = std::move(props->front_frame_);
+      props->front_frame_ = std::move(next);
       props->video_frame_timing_ = timing;
       props->thumbnail_frame_ = props->front_frame_;
       props->thumbnail_width_ = video_frame->width;
@@ -269,10 +260,10 @@ void PeerEventHandler::OnReceiveVideoBuffer(
       if (background_snapshot_only) {
         props->background_snapshot_time_ = now;
       }
-      ++props->video_frame_sequence_;
+      props->video_frame_sequence_ = sequence;
+      props->streaming_ = true;
     }
 
-    props->streaming_ = true;
     if (background_snapshot_only) {
       return;
     }

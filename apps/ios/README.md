@@ -16,11 +16,23 @@ remain available. The native archive excludes GUPnP and its HTTP/XML dependencie
 
 ## Touch controls for games
 
-Open **Game mode** in the floating session menu. The stick defaults to WASD and supports diagonals. Action buttons can bind to keyboard keys or mouse buttons and default to LMB, RMB, Space and R. On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
+Open **Game mode** in the floating session menu. The first time you play, **Blank layout** leaves the screen clear of game controls. Game mode remembers your last layout.
+
+Tap **Virtual mouse** in the floating menu. In game mode, the pointer always moves with the panel when you drag its top strip. Swipe open space to turn as usual. The panel hides while you edit game controls. Game mode starts with the panel hidden and remembers its visibility separately.
+
+To use the **WASD** preset, tap **Edit game controls** in the floating menu, then tap the layout name in the toolbar and choose **WASD**. This preset includes a stick that supports diagonal movement and four buttons for LMB, RMB, Space and R.
+
+On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
 
 On a host that supports touch input, tap a waypoint outside the controls in **Game mode**, even while holding the stick. Swipe open space to turn. To drag the map or pinch to zoom, also turn on **Native touch**. The game then handles gestures outside the controls, and you can drag LMB or RMB to turn on hosts with relative mouse input.
 
-In the floating menu, tap **Edit game controls** next to **Exit game mode**. Tap a button or the stick to select it. A yellow outline and percentage mark the selection. Drag it to move it, or pinch with two fingers to resize from 50% to 300%. Lift either finger to save. Tap the selected control again to change its bindings, enter a precise size or remove an action button. Each profile remembers the size of each control. Use **+** to add keyboard or mouse buttons. Each profile can have as many action buttons as you need. Drag buttons or the stick to the top edge of the screen. If the toolbar covers a control, tap the up and down arrows to move the toolbar between the top and bottom. Tap the checkmark to resume play. The **Layout profiles** menu lets you duplicate, name and switch between up to 12 profiles on this device.
+Use **Edit game controls** to customize the layout for each game.
+
+- Tap **+** to add a directional stick, a keyboard key or a mouse button. Each layout supports one stick and any number of action buttons.
+- Tap a control to select it. A yellow outline and percentage mark the selection. Drag it anywhere on the screen, including the top edge, or pinch to resize it from 50% to 300%. Lift either finger to save.
+- Tap the selected control again to change its bindings, enter a precise size or delete it. Adding the stick back to the same layout restores its position, size and bindings.
+- Tap the layout name to open **Layout profiles**. You can duplicate, rename and switch between up to 12 profiles on this device.
+- If the toolbar covers a control, tap the up and down arrows to move it to the other edge. Tap the checkmark to resume play.
 
 ## Trusted device authentication
 
@@ -303,24 +315,31 @@ Resizing to a smaller window restores the windowed layout. When you maximize
 the window again, iPadOS may overlay the status bar on the video. Leaving the
 session restores the system bars.
 
-On iPhone, **Auto-rotate screen** follows the phone’s orientation by default.
-Turning it off locks the current landscape orientation. If the phone is in
-portrait, the session rotates to landscape and locks there. Change this setting
-from the session control menu or Settings → Session settings → Screen orientation. Both use the
-selected device’s preferences when enabled and the global defaults otherwise.
-Leaving a session restores portrait. iPad keeps its system orientation.
+On iPhone, **Auto-rotate screen** is on by default. The session rotates
+between portrait and either landscape orientation even when Portrait
+Orientation Lock is on. CrossDesk uses the accelerometer locally while the
+session is in the foreground and leaves the system setting unchanged.
+If the accelerometer is unavailable, rotation follows the system setting.
+Turn off auto-rotation in the session menu to lock the current
+orientation, including portrait. You can also lock portrait before connecting
+in Settings → Session settings → Screen orientation. Reconnecting restores
+the saved orientation for the selected device or the global default if
+device-specific settings are off. Leaving a session restores portrait.
+iPad keeps its system orientation.
 
 ## External keyboard and mouse
 
-With the remote desktop visible, use an attached keyboard directly. Key presses,
-releases and shortcuts go to the remote computer. Open the system keyboard panel
-to use the iPad or iPhone input method for text composition.
+With the remote desktop visible, use an attached keyboard directly. A Mac or
+Windows input method can compose hardware keystrokes even with the system
+keyboard panel open. On-screen typing and dictation still use the iPad or
+iPhone input method. Finish or cancel any local composition first.
 
-When controlling Windows or Linux, turn on **Swap Ctrl and Cmd** in the
-floating menu to send Command as Ctrl and Control as Win or Super. For example,
-Command+C sends Ctrl+C. The switch is off by default and affects only external
-keyboards. CrossDesk saves it in the active device profile or in the global
-preferences if the device has no profile.
+Open **Key mapping** in the floating menu to adjust the three modifiers on
+an external keyboard. When controlling Windows or Linux, choose **Familiar
+shortcuts** to send Command+C as Ctrl+C, or **Physical positions** to match the
+positions of the keys on a PC keyboard. When controlling a Mac, you can map
+Control to Command. CrossDesk uses the original keys by default and remembers
+changes per remote operating system.
 
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
@@ -360,15 +379,18 @@ Switching between the system and computer keyboards replaces the panel in place
 in both directions. Opening the system keyboard after it has been hidden keeps
 the normal iOS presentation animation.
 
-The computer keyboard has two pages: **字母数字** for letters and numbers,
-and **符号功能** for punctuation, F1–F12 and navigation. Keys fill each row
-with consistent 5-point horizontal and 6-point vertical gaps; there are no
-fixed keycap size limits or extra spacing around individual rows. The second
-page uses two function-key rows in portrait and one in landscape.
-The two bottom rows keep their height and position when changing pages.
-Shift and Backspace also keep the same width at the ends of the penultimate
-row. Its middle keys fill the remaining width. On Windows hosts, tap Win in
-the last row to open Start, or tap Win+ and then a letter to send a chord. Only the upper rows redistribute the remaining height.
+On iPad, the computer keyboard spans the available width. With at least
+820 points of usable width, all keys fit on one page. Esc and F1–F12 share
+the toolbar, leaving five rows for typing and navigation.
+
+On iPhone and in narrower iPad windows, **字母数字** contains letters and
+numbers, and **符号功能** contains punctuation, F1–F12 and navigation.
+The bottom two rows stay in place when switching pages. Shift and Backspace
+keep their widths at the ends of the penultimate row. In compact height,
+the tabs move into the toolbar and the function keys share one row.
+Both layouts use 5-point horizontal and 6-point vertical gaps. On Windows
+hosts, tap Win to open Start, or tap Win+ and then a letter to send a chord.
+
 Computer-key taps, page changes and keyboard controls use a light impact haptic
 at a fixed intensity of 1.0 alongside the existing pressed-key highlight.
 The public feedback API lets the system decide whether haptics are enabled;
@@ -377,15 +399,15 @@ One feedback generator is reused
 while the keyboard is visible and released when it closes. Haptics require
 supported hardware; the simulator can only verify the feedback trigger.
 Modifiers are selected locally and applied to the next key, then cleared. A
-whole chord is queued as one RTC task and releases modifiers in reverse order. The panel reuses the
-last measured native keyboard height, including the 44-point control row, for
-the current window width and orientation. Before landscape has been measured,
-the iPhone fallback uses a 161-point compact keybed plus the actual bottom safe
-area and the 44-point control row, avoiding the oversized first rotation.
-Measured native heights take precedence over fallback sizes. Horizontal layouts
-put the page selectors in the control row to preserve key height. The bottom
-safe area stays clear. Both keyboards stay docked to the bottom of the screen;
-the computer keyboard has no drag handle or repositioning gesture.
+whole chord is queued as one RTC task and releases modifiers in reverse order.
+
+The panel reuses the last measured native keyboard height for the current
+window width and orientation. On iPad it reserves enough height for the
+key rows, gaps, toolbar, page tabs when present and bottom safe area, even
+when the system keyboard is floating or a hardware keyboard is attached.
+On iPhone, before the first landscape measurement, the panel uses a
+161-point keybed plus the bottom safe area and the 44-point toolbar.
+Both keyboards stay docked to the bottom of the screen.
 Closing the keyboard, switching keyboards, disconnecting or entering the
 background discards unfinished composition and pending callbacks. Already sent
 text remains on the remote computer.
@@ -551,9 +573,11 @@ See [LGPLv3 section 4](https://www.gnu.org/licenses/lgpl-3.0.html) and
 
 ## Optional codecs
 
-The unused libaom backends are excluded by default. To include them for development,
-set the `MINIRTC_ENABLE_AOM` environment variable (or Xcode user-defined build setting)
-to `true`. This includes libaom in the merged native archive without changing AV1 backend selection.
+MiniRTC uses dav1d to receive AV1 spatial layers from a compatible native peer.
+The default iOS build includes this decoder and supports temporal filtering
+with SVT-AV1. Set the `MINIRTC_ENABLE_AOM`
+environment variable or Xcode build setting to `true` to include libaom in the
+merged native archive for sending two AV1 spatial layers.
 
 ## Privacy choices
 
@@ -586,27 +610,29 @@ prevent viewport gestures.
 
 When zoomed in, moving the pointer toward a screen edge pans the video in
 relative and absolute modes, including with an external mouse or a held virtual
-mouse button. At 1×, the video stays in place as the pointer moves, including
-at the edges. Two-finger swipes scroll the remote app at any zoom level.
+mouse button. At 1× with the keyboard closed, pointer movement leaves the video
+in place. Two-finger swipes scroll the remote app at any zoom level.
 Drag with three fingers to pan a zoomed picture manually.
 With the keyboard open at 1× in mouse mode, drag up or down with three fingers
 to see the desktop behind the keyboard, including in fixed-picture mode.
 Closing the keyboard centers the fitted picture again.
-In automatic pan mode, the keyboard leaves space for a line of text around
-the last clicked or tapped point. If there has been no tap at 1×, it reveals the
-bottom row. Native touch uses the same automatic adjustment for the system
+In automatic pan mode at 1×, the app lifts the entire desktop above the keyboard
+when it fits. If space is limited or the view is zoomed in, the app keeps the
+last clicked or tapped point visible, leaving room for a line of text. At 1×
+with no previous tap, it prioritizes the bottom row.
+Native touch uses the same automatic adjustment for the system
 keyboard because finger gestures control the remote app. Pinching while the keyboard is open
 keeps the gesture under the fingers, then reveals the input row again at the
 new zoom level. Closing the keyboard removes this temporary lift from the
 zoomed view. A manual pan while zoomed in keeps the chosen position.
-When zoomed in with the keyboard open, move the cursor toward the top of the
-keyboard toolbar to bring the desktop underneath it into view. This also works
-while dragging with a virtual mouse button held.
+With automatic panning enabled and the keyboard open, move the pointer toward
+the keyboard toolbar to reveal the bottom of the desktop. Move it toward the
+top of the screen to reveal the top. This works at 1× and when zoomed in,
+including while dragging with a virtual mouse button held.
 Panning stops with the pointer movement and retains its position after release.
-Each axis pans only to reveal content beyond that screen edge. Once the image
-edge reaches the screen edge, movement stops on that axis. An axis that already
-fits keeps its existing margins. Pinching back to 1× or switching displays
-restores the centered view.
+Panning stops at the desktop edges. When space allows, the app leaves room for
+the pointer above the keyboard toolbar. Pinching back to 1× or switching
+displays restores the centered view.
 
 ## Touch controls and device validation
 
@@ -617,10 +643,14 @@ center of the tap in absolute mode. In absolute mode, a one-finger tap clicks at
 In either mouse mode, tap to left-click, tap twice to double-click, and slide one finger to move the pointer. To drag a file, hold one finger on it, move it, then lift to drop. Tap with two fingers or use the virtual right button to right-click. The virtual
 left button always clicks at the arrow tip. The right button right-clicks there. Enable **Pin the virtual mouse pointer** in Mouse control to place the buttons toward the lower right with space beneath them. The desktop opens centered, and the arrow points at the desktop just above the panel near its left edge.
 Drag the desktop with one finger to bring the target under the arrow.
-Settings and the floating menu share the virtual mouse visibility preference.
+To keep the buttons near the moving pointer, tap **Follow pointer** next to **Pin pointer**.
+Drag the top strip to move the buttons and pointer together. The pointer stays above the
+panel near its left edge. Keep dragging at the screen edge or keyboard to pan the desktop,
+even at 1×. The modes are mutually exclusive. Turn both off to restore the manually positioned panel.
+Outside game mode, Settings and the floating menu share the virtual mouse visibility preference.
 The app remembers your choice across connections and restarts. Showing the bar
 again in the same session restores its position. The bar overlays
-the video without resizing it and avoids the computer keyboard. Hold either mouse
+the video without resizing it and avoids the computer keyboard. Hold the left or right mouse
 button and drag the same finger, including beyond the key bounds, to drag at the
 remote cursor; lifting the finger releases that button. Moving another finger on
 the video while holding a button also works. The flat split design has unlabelled
@@ -628,6 +658,8 @@ left/right paddles and an 18 × 30 pt wheel face, separated by clear gutters;
 all three touch targets remain 44 × 44 pt. There are no shadows, bevels or press
 displacement: pressing changes only the face color. Uniform horizontal wheel
 treads cycle vertically with the finger and stop when it lifts.
+Tap the wheel to middle-click. To drag with the middle button, hold the wheel still
+for about 350 ms, then slide your finger. Lift to release.
 Swipe the wheel up/down, including beyond its bounds, to scroll at any zoom
 level. Check both pointer modes, button cancellation, display changes, rotation,
 and backgrounding on a device; each must leave remote buttons released.
@@ -649,7 +681,7 @@ a data-channel problem:
 2. **Audio:** play continuous sound on the remote computer, then toggle the
    speaker button. Audio is Opus-decoded by MiniRTC and played as 48 kHz mono
    16-bit PCM through `AVAudioEngine`.
-3. **Clipboard.** Open **Clipboard** in the floating menu. Type text or tap **Paste from this device**, then **Send text**. Focus the destination on the remote computer and tap **Paste to remote**. To use received text locally, tap **Copy to this device**. Each transfer supports up to 128 KiB of UTF-8 text.
+3. **Clipboard.** Open **Clipboard** in the floating menu and enable **Auto-sync clipboard text both ways** for this session. Copy text in another app, return to CrossDesk, allow pasting if prompted and paste on the remote computer. Copy there while CrossDesk is active to paste in a local app. Sync starts with the next copy and turns off in **View only** or on disconnect. For manual transfer, type text or tap **Paste from this device**, then **Send text**. Focus the destination and tap **Paste to remote**. Tap **Copy to this device** to use received text locally. Each transfer supports up to 128 KiB of UTF-8 text.
 4. **Displays:** open the display menu, switch every listed monitor, and check
    that the selected monitor appears and the displayed resolution updates
    after a new key frame.
@@ -795,7 +827,7 @@ preselect an exemption.
 ## Remote shortcuts
 
 More replaces the keybed with Common, Keys, System and Mine groups, using the
-last measured native keyboard height. Copy/Paste and other semantic presets
+same panel size as the computer keyboard. Copy/Paste and other semantic presets
 follow the remote OS: Ctrl on Windows/Linux and Cmd on macOS. Linux system
 presets require an explicit GNOME or KDE Plasma choice. Windows security
 options use the existing Ctrl+Alt+Del service command. Unknown remote platforms

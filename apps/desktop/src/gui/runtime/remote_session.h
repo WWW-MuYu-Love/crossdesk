@@ -22,6 +22,7 @@
 #include <vector>
 
 #include <remote_action.h>
+#include <keyboard_mapper.h>
 #include <first_frame_retry.h>
 #include <preview_subscription.h>
 #include <stream_names.h>
@@ -111,6 +112,7 @@ struct RemoteSession {
   struct StartMode {
     bool background = false;
     bool view_only = false;
+    bool load_saved_password = false;
   };
 
   explicit RemoteSession(StartMode mode)
@@ -139,6 +141,15 @@ struct RemoteSession {
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> clipboard_focused_{false};
   bool CanSyncClipboard() const { return clipboard_sync_enabled_ && clipboard_focused_; }
+  // One viewer can queue a local copy while the user is in another app.
+  // Only a focused viewer may actually publish it to the remote clipboard.
+  enum class ClipboardTarget { Inactive, Stream, Gallery };
+  std::atomic<ClipboardTarget> clipboard_target_{ClipboardTarget::Inactive};
+  bool IsFileClipboardTarget() const {
+    const auto target = clipboard_target_.load();
+    return target == ClipboardTarget::Gallery ||
+           (target == ClipboardTarget::Stream && stream_window_open_);
+  }
   std::atomic<uint64_t> input_generation_{0};
   std::atomic<bool> audio_allowed_{false};
   std::atomic<int> gallery_preview_width_{0};
@@ -189,6 +200,9 @@ struct RemoteSession {
   std::atomic<bool> was_connected_{false};
   // Transport callbacks publish changes; the UI thread persists history.
   std::atomic<bool> recent_connection_dirty_{false};
+  // Only the UI thread presents the warning, once per connection.
+  bool password_save_failed_ = false;
+  bool password_save_warning_shown_ = false;
   bool rejoin_ = false;
   bool net_traffic_stats_button_pressed_ = false;
   bool enable_mouse_control_ = true;
@@ -212,6 +226,7 @@ struct RemoteSession {
   }
   char remote_password_[10] = "";
   bool used_temporary_password_ = false;
+  std::atomic<bool> used_saved_password_{false};
   ConnectionAuthState connection_auth_;
   // Owned by the UI thread. The immutable attempt ID also identifies its peer on retry.
   uint64_t join_attempt_ = 0;
@@ -245,18 +260,31 @@ struct RemoteSession {
   DisplayWindowFrames display_windows_;
   LegacyDisplayInput legacy_display_input_;
   size_t video_size_ = 0;
+  // Assign before conversion. Only publish a completed frame if its
+  // sequence is newer than the last frame or session reset (under the lock).
+  std::atomic<uint64_t> video_input_sequence_{0};
   uint64_t video_frame_sequence_ = 0;
   VideoLatencyFrame video_frame_timing_;
   std::shared_ptr<VideoLatencyStats> video_latency_ =
       std::make_shared<VideoLatencyStats>();
   std::atomic<bool> frame_dirty_{true};
-  std::atomic<bool> last_focused_stream_{false};
   std::atomic<bool> stream_window_open_{true};
   std::string remote_host_name_;
   // Host metadata and dismissal state belong to this connection and are
   // protected by remote_version_mutex_.
   std::mutex remote_version_mutex_;
-  MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
+  KeyboardMapper key_mapper_;
+  KeyboardProfile key_profile_;
+  std::string MappingScope(bool device) const {
+    std::string name = HostPlatformName(remote_platform_);
+    return device ? name + "/" + device_preference_key_ : name;
+  }
+  template <class Config>
+  void LoadKeyboardMapping(const Config& config) {
+    auto encoded = config.KeyboardMapping(MappingScope(true));
+    if (!encoded) encoded = config.KeyboardMapping(MappingScope(false));
+    if (!key_profile_.Decode(encoded.value_or(""))) key_profile_ = {};
+  }
   bool remote_host_info_received_ = false;
   std::optional<bool> lock_on_disconnect_;
   bool other_controllers_connected_ = false;
@@ -277,7 +305,7 @@ struct RemoteSession {
   std::mutex video_settings_mutex_;
   ConfirmedVideoFrameRate confirmed_frame_rate_;
   // Requested and confirmed settings for this remote session only.
-  static constexpr VideoSettings kDefaultVideoSettings{2, 60, 1};
+  static constexpr VideoSettings kDefaultVideoSettings{2, 60, kAutomaticVideoPreference};
   VideoSettings video_settings_ = kDefaultVideoSettings;
   // The initial capability negotiation is automatic. Only later requests
   // come from the user's video settings menu.
@@ -293,6 +321,9 @@ struct RemoteSession {
   bool privacy_status_received_ = false;
   bool privacy_unlock_notice_ = false;
   bool privacy_desktop_available_ = true;
+  bool PrivacyAvailable() const {  // Caller holds privacy_status_mutex_.
+    return privacy_desktop_available_ || (privacy_status_received_ && privacy_status_.lock_screen_supported);
+  }
   bool privacy_restore_pending_ = false;
   PrivacyRequest privacy_request_;
   uint64_t privacy_status_tick_ = 0;
