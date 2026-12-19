@@ -115,6 +115,7 @@ jobs:
 
   build-linux:
     name: Build Linux (${{ matrix.arch }})
+    if: github.repository == 'kunkundi/crossdesk'
     needs: prepare-version
     runs-on: ${{ matrix.runner }}
     env:
@@ -290,6 +291,7 @@ jobs:
   # macOS
   build-macos:
     name: Build on macOS
+    if: github.repository == 'kunkundi/crossdesk'
     needs: prepare-version
     runs-on: ${{ matrix.runner }}
     env:
@@ -682,7 +684,7 @@ jobs:
   sign-android:
     name: Sign Android release
     needs: build-android
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'kunkundi/crossdesk'
     uses: ./.github/workflows/sign-android.yml
     with:
       version: ${{ needs.build-android.outputs.version }}
@@ -694,7 +696,7 @@ jobs:
 
   release:
     name: Publish Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-windows.result == 'success'
     needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
     # Only this job writes to the repository: the GitHub releases and the 'latest' tag.
@@ -761,12 +763,12 @@ jobs:
           IOS_PACKAGE: crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}
         run: |
           mkdir -p release
-          cp artifacts/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}.pkg
-          cp artifacts/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}.pkg
+          cp artifacts/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}.pkg || true
+          cp artifacts/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}.pkg || true
           for ARCH in amd64 arm64; do
             for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
               FILE="${PACKAGE}-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}.deb"
-              cp "artifacts/crossdesk-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}"
+              cp "artifacts/crossdesk-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}" || true
             done
           done
           cp "artifacts/${IOS_PACKAGE}/${IOS_PACKAGE}".{zip,ipa} release/
@@ -782,6 +784,7 @@ jobs:
         run: ls -lh release/
 
       - name: Upload artifacts to server
+        if: github.repository == 'kunkundi/crossdesk'
         uses: burnett01/rsync-deployments@5.2
         with:
           switches: -avzr --progress --exclude=*.ipa
@@ -792,12 +795,14 @@ jobs:
           remote_key: ${{ secrets.SERVER_KEY }}
 
       - name: Download current version.json
+        if: github.repository == 'kunkundi/crossdesk'
         run: |
           curl --fail --silent --show-error --retry 3 --max-time 30 \
             -H 'Cache-Control: no-cache' \
             https://version.crossdesk.cn/version.json -o current-version.json
 
       - name: Verify public downloads and generate version.json for all platforms
+        if: github.repository == 'kunkundi/crossdesk'
         env:
           RELEASE_TAG: ${{ needs.prepare-version.outputs.version }}
           CROSSDESK_UPDATE_PRIVATE_KEY: ${{ secrets.CROSSDESK_UPDATE_PRIVATE_KEY }}
@@ -838,6 +843,7 @@ jobs:
           body_path: ${{ runner.temp }}/github-release-notes.md
 
       - name: Upload version.json to server
+        if: github.repository == 'kunkundi/crossdesk'
         uses: burnett01/rsync-deployments@5.2
         with:
           switches: -avzr
